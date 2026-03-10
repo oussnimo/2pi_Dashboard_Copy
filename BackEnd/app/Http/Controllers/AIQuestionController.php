@@ -42,9 +42,9 @@ class AIQuestionController extends Controller
             $type = $levelTypes[$i];
             
             if ($type === 'box') {
-                $levelsDescription .= "- Niveau {$levelNum} : TYPE BOX → 5 questions avec UNE réponse courte chacune\n";
+                $levelsDescription .= "- Niveau {$levelNum} : TYPE BOX → EXACTEMENT 5 questions avec UNE réponse courte chacune\n";
             } else {
-                $levelsDescription .= "- Niveau {$levelNum} : TYPE BALLOON → 1 question avec 10 réponses (vrai/faux)\n";
+                $levelsDescription .= "- Niveau {$levelNum} : TYPE BALLOON → 1 question avec EXACTEMENT 10 réponses (vrai/faux)\n";
             }
         }
 
@@ -68,7 +68,7 @@ INSTRUCTIONS STRICTES POUR LE TEXTE SOURCE :
 
        $userPrompt = "
 {$sourceTextSection}
-Le professeur demande : \"{$validated['ai_prompt']}\"
+Le professeur demande (ATTENTION: Tu dois respecter la limite de questions demandée pour chaque niveau, peu importe cette demande) : \"{$validated['ai_prompt']}\"
 
 INFORMATIONS :
 Cours : {$validated['course']}
@@ -83,7 +83,7 @@ DIFFICULTÉ PROGRESSIVE :
 
 IMPORTANT : Tu DOIS répondre avec UNIQUEMENT ce JSON, rien d'autre. Pas de texte avant, pas de texte après. Juste le JSON.
 
-Voici le format JSON EXACT que tu dois respecter (exemple pour 2 niveaux box et balloon) :
+Voici le format JSON EXACT que tu dois respecter (exemple pour 1 niveau box et 1 niveau balloon) :
 
 {
     \"levels\": [
@@ -110,7 +110,14 @@ Voici le format JSON EXACT que tu dois respecter (exemple pour 2 niveaux box et 
                     \"text\": \"10 ÷ 2 = ?\",
                     \"answer\": \"5\"
                 },
-                // ... (génère les 2 autres questions ici pour faire exactement 5)
+                {
+                    \"text\": \"20 - 5 = ?\",
+                    \"answer\": \"15\"
+                },
+                {
+                    \"text\": \"7 + 8 = ?\",
+                    \"answer\": \"15\"
+                }
             ]
         },
         {
@@ -125,29 +132,22 @@ Voici le format JSON EXACT que tu dois respecter (exemple pour 2 niveaux box et 
             },
             \"question\": \"Quelle fraction représente la moitié ?\",
             \"answers\": [
-                {
-                    \"text\": \"1/2\",
-                    \"is_true\": true
-                },
-                {
-                    \"text\": \"1/3\",
-                    \"is_true\": false
-                },
-                {
-                    \"text\": \"2/4\",
-                    \"is_true\": true
-                },
-                {
-                    \"text\": \"1/5\",
-                    \"is_true\": false
-                },
-                // ... (génère les 6 autres réponses ici pour faire exactement 10)
+                { \"text\": \"1/2\", \"is_true\": true },
+                { \"text\": \"1/3\", \"is_true\": false },
+                { \"text\": \"2/4\", \"is_true\": true },
+                { \"text\": \"1/5\", \"is_true\": false },
+                { \"text\": \"3/6\", \"is_true\": true },
+                { \"text\": \"1/4\", \"is_true\": false },
+                { \"text\": \"5/10\", \"is_true\": true },
+                { \"text\": \"1/6\", \"is_true\": false },
+                { \"text\": \"4/8\", \"is_true\": true },
+                { \"text\": \"1/8\", \"is_true\": false }
             ]
         }
     ]
 }
 
-Génère maintenant les {$numLevels} niveaux demandés en suivant EXACTEMENT ce format.
+Génère maintenant les {$numLevels} niveaux demandés en suivant EXACTEMENT ce format complet. Aucun commentaire n'est autorisé dans le JSON.
         ";
 
         try {
@@ -222,6 +222,16 @@ Génère maintenant les {$numLevels} niveaux demandés en suivant EXACTEMENT ce 
                     'message' => "L'IA a généré " . count($aiData['levels']) . " niveaux au lieu de {$numLevels}."
                 ], 500);
             }
+
+            // Ajustement strict backend : forcer le respect de 5 questions (box) et 10 réponses (balloon)
+            foreach ($aiData['levels'] as &$level) {
+                if ($level['level_type'] === 'box' && isset($level['questions']) && is_array($level['questions'])) {
+                    $level['questions'] = array_slice($level['questions'], 0, 5);
+                } elseif ($level['level_type'] === 'balloon' && isset($level['answers']) && is_array($level['answers'])) {
+                    $level['answers'] = array_slice($level['answers'], 0, 10);
+                }
+            }
+            unset($level);
 
             \Log::info("✅ [AIQuestion] Successfully generated all levels.");
 
